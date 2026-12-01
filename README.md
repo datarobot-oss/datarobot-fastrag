@@ -9,6 +9,7 @@ Existing DRUM `custom.py` files work without modification — sync hooks are run
 - `async def chat()` / `async def score()` run natively on the event loop
 - Sync hooks offloaded to a `ThreadPoolExecutor` (drop-in compatible with existing models)
 - OpenAI-compatible chat completions API (`/v1/chat/completions`, streaming included)
+- OpenAI Responses API (`/v1/responses`, streaming included) through an optional `responses()` hook
 - Predict/score API (`/predict/`)
 - OpenTelemetry instrumentation built in
 - Deployment prediction stats (Total Predictions and errors) reported to DataRobot
@@ -70,10 +71,12 @@ The minimal interface for a chat model:
 # custom.py
 import httpx
 
+
 async def load_model(code_dir: str):
     # Return anything — it is passed as `model` to every hook.
     # Initialise your clients here (LLM, vector DB, etc).
     return httpx.AsyncClient()
+
 
 async def chat(completion_create_params: dict, model, **kwargs):
     messages = completion_create_params["messages"]
@@ -135,6 +138,7 @@ Upload `custom.py` and `model-metadata.yaml` as a custom model in the DataRobot 
 | `load_model` | `(code_dir: str) -> Any` | Return value becomes `model` in all other hooks. Runs once at startup. |
 | `init` | `(code_dir: str) -> None` | Side-effecting setup (logging, connections). Runs before `load_model`. |
 | `chat` | `(completion_create_params: dict, model: Any, **kwargs) -> dict \| Iterator` | OpenAI chat completions. Return a dict or a (sync/async) generator for streaming. |
+| `responses` | `(response_create_params: dict, model: Any, **kwargs) -> dict \| Iterator` | OpenAI Responses API. Return a response (dict or object) or a (sync/async) iterator of stream events. |
 | `score` | `(data: pd.DataFrame, model: Any, **kwargs) -> pd.DataFrame` | Tabular predictions. |
 | `score_unstructured` | `(data: Any, model: Any, **kwargs) -> Any` | Raw bytes in/out. |
 | `get_supported_llm_models` | `(model: Any) -> list[Model]` | Populates `/v1/models`. Without it, `/v1/models` lists the `LLM_ID` runtime parameter, or nothing. |
@@ -148,15 +152,43 @@ Return a generator from `chat()` that yields `ChatCompletionChunk` objects (or p
 ```python
 async def chat(completion_create_params, model, **kwargs):
     if completion_create_params.get("stream"):
+
         async def gen():
             for token in ["Hello", " world"]:
                 yield {"choices": [{"delta": {"content": token}, "finish_reason": None, "index": 0}]}
             yield {"choices": [{"delta": {}, "finish_reason": "stop", "index": 0}]}
+
         return gen()
     # non-streaming fallback ...
 ```
 
 A complete working example (including streaming) is at [`tests/models/python3_dummy_chat/custom.py`](tests/models/python3_dummy_chat/custom.py).
+
+### Responses API
+
+Implement `responses()` to serve `POST /responses` and `POST /v1/responses` for clients that
+speak the OpenAI Responses API instead of chat completions. The request body is passed to the
+hook as is, so fields FastRAG does not know (tools, reasoning options, ...) reach it unchanged.
+Without the hook the route answers `501`.
+
+```python
+from openai import AsyncOpenAI
+
+client = AsyncOpenAI()
+
+
+async def responses(response_create_params: dict, model, **kwargs):
+    # A Response, or an async stream of events when `stream` is true.
+    return await client.responses.create(**response_create_params)
+```
+
+When the model has a `moderation_config.yaml`, its prompt guards run before the hook on the
+last user message and every tool output in the request. A blocked request is answered with
+the guard's message as a normal completed response and the hook is not called. Response
+guards are not run on this route: datarobot-moderations has no Responses API entry point yet,
+so FastRAG drives its prompt stage directly.
+
+A request counts as one prediction and reports a prompt/response row, as chat completions do.
 
 ## Configuration
 

@@ -330,6 +330,26 @@ def test_chat_request_reports_one_prediction(stats_client):
     assert record["executionTime"] > 0
 
 
+def test_responses_request_reports_one_prediction(monkeypatch):
+    model_dir = os.path.join(os.path.dirname(__file__), "models", "python3_dummy_responses")
+    monkeypatch.setenv("CODE_DIR", model_dir)
+    monkeypatch.setenv("TARGET_TYPE", "textgeneration")
+    collector = Collector()
+
+    async def fake_start_reporter():
+        reporter = make_reporter(collector, max_batch=500)
+        await reporter.start()
+        return reporter
+
+    monkeypatch.setattr(server_module, "start_reporter", fake_start_reporter)
+    with TestClient(app) as client:
+        response = client.post("/responses", json={"model": "test-model", "input": "hello"})
+        assert response.status_code == 200
+        (record,) = wait_for_records(collector)
+    assert record["numPredictions"] == 1
+    assert record["systemError"] is False
+
+
 def test_structured_predictions_are_not_reported(stats_client):
     """DataRobot's prediction API counts /predict/ rows; reporting them here doubles them."""
     client, collector = stats_client

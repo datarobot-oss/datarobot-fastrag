@@ -9,6 +9,10 @@ All notable changes to `datarobot-fastrag` are recorded here. The format follows
 
 <!-- version list -->
 
+## v0.2.17 (2026-12-01)
+
+- New optional `responses` hook, served at `POST /responses` and `POST /v1/responses`, for clients that speak the OpenAI Responses API. Streaming is supported, a request counts as one prediction, and the prompt guards of a `moderation_config.yaml` run before the hook.
+
 ## v0.2.16 (2026-11-18)
 
 - `fastrag server --code-dir` now reads `targetType`, `targetName` and the class labels from `<code-dir>/model-metadata.yaml`, so a text generation model works locally without `TARGET_TYPE`. Env vars still win over the file.

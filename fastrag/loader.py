@@ -29,6 +29,7 @@ class HookName(str, Enum):
     SCORE = "score"
     SCORE_UNSTRUCTURED = "score_unstructured"
     CHAT = "chat"
+    RESPONSES = "responses"
     GET_SUPPORTED_LLM_MODELS = "get_supported_llm_models"
 
 
@@ -39,6 +40,7 @@ class HookRegistry:
     score: MaybeHook = None
     score_unstructured: MaybeHook = None
     chat: MaybeHook = None
+    responses: MaybeHook = None
     get_supported_llm_models: MaybeHook = None
 
     @classmethod

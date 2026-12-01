@@ -20,6 +20,9 @@ from opentelemetry import context
 from .loader import HookCallable
 from .loader import HookName
 from .loader import HookRegistry
+from .responses import blocked_response
+from .responses import responses_prompt_text
+from .responses import run_prompt_guards
 
 logger = logging.getLogger("fastrag.model_adapter")
 
@@ -142,6 +145,16 @@ class ModelAdapter(ABC):
                 logger.warning("Could not read model-metadata.yaml for target_type: %s", exc)
         return "regression"
 
+    async def _blocked_response(
+        self, response_create_params: Dict[str, Any], association_id: Optional[str]
+    ) -> Optional[Any]:
+        """Run prompt guards on a Responses request; return the answer to send if blocked."""
+        if self._mod_pipeline is None:
+            return None
+        prompt = responses_prompt_text(response_create_params) or ""
+        message = await run_prompt_guards(self._mod_pipeline, prompt, association_id)
+        return None if message is None else blocked_response(response_create_params, message)
+
     @abstractmethod
     async def initialize(self) -> None: ...
 
@@ -152,6 +165,14 @@ class ModelAdapter(ABC):
     async def chat(
         self,
         completion_create_params: Dict[str, Any],
+        association_id: Optional[str] = None,
+        **kwargs: Any,
+    ) -> Any: ...
+
+    @abstractmethod
+    async def responses(
+        self,
+        response_create_params: Dict[str, Any],
         association_id: Optional[str] = None,
         **kwargs: Any,
     ) -> Any: ...
@@ -213,6 +234,19 @@ class AsyncModelAdapter(ModelAdapter):
                 **hook_kwargs,
             )
         return await chat_hook(completion_create_params, self.model, **hook_kwargs)
+
+    async def responses(
+        self,
+        response_create_params: Dict[str, Any],
+        association_id: Optional[str] = None,
+        **kwargs: Any,
+    ) -> Any:
+        responses_hook = self.hooks.require(HookName.RESPONSES)
+        blocked = await self._blocked_response(response_create_params, association_id)
+        if blocked is not None:
+            return blocked
+        hook_kwargs = _chat_hook_kwargs(responses_hook, kwargs)
+        return await responses_hook(response_create_params, self.model, **hook_kwargs)
 
     async def score_unstructured(self, data: Any, **kwargs: Any) -> Any:
         return await self.hooks.require(HookName.SCORE_UNSTRUCTURED)(data, self.model, **kwargs)
@@ -329,6 +363,19 @@ class SyncModelAdapter(ModelAdapter):
                 **hook_kwargs,
             )
         return await self._run_in_executor(chat_hook, completion_create_params, **hook_kwargs)
+
+    async def responses(
+        self,
+        response_create_params: Dict[str, Any],
+        association_id: Optional[str] = None,
+        **kwargs: Any,
+    ) -> Any:
+        responses_hook = self.hooks.require(HookName.RESPONSES)
+        blocked = await self._blocked_response(response_create_params, association_id)
+        if blocked is not None:
+            return blocked
+        hook_kwargs = _chat_hook_kwargs(responses_hook, kwargs)
+        return await self._run_in_executor(responses_hook, response_create_params, **hook_kwargs)
 
     async def score_unstructured(self, data: Any, **kwargs: Any) -> Any:
         return await self._run_in_executor(

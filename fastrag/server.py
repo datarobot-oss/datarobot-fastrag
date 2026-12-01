@@ -26,6 +26,7 @@ from fastapi.routing import APIRoute
 from opentelemetry import context as otel_context
 from opentelemetry import propagate
 from opentelemetry import trace
+from starlette.concurrency import iterate_in_threadpool
 from starlette.types import ASGIApp
 from starlette.types import Message
 from starlette.types import Receive
@@ -42,6 +43,7 @@ from .prediction_data import chat_prompt_text
 from .prediction_data import start_data_reporter
 from .prediction_stats import PredictionStatsReporter
 from .prediction_stats import start_reporter
+from .responses import responses_prompt_text
 from .runtime_parameters import RuntimeParameters
 from .schemas import CapabilitiesResponse
 from .schemas import HealthResponse
@@ -88,6 +90,7 @@ DRUM_VERSION = os.environ.get("FASTRAG_DRUM_VERSION", "1.17.12")
 DRUM_VERSION_HEADER_NAME = b"x-drum-version"
 STREAM_FAILED_STATE_KEY = "fastrag_stream_failed"
 STREAM_ERROR_MESSAGE = "Chat completion stream failed."
+RESPONSES_STREAM_ERROR_MESSAGE = "Responses stream failed."
 DATAROBOT_ASSOCIATION_ID_KEY = "datarobot_association_id"
 
 
@@ -333,6 +336,36 @@ async def chat_completions(
     return _format_chat_response(response, request, association_id, on_complete)
 
 
+@router.post("/responses")
+@router.post("/v1/responses")
+async def create_response(
+    request: Request,
+    body: dict[str, Any],
+    model_adapter: ModelAdapter = Depends(get_model_adapter),
+    model_metadata: ModelMetadata = Depends(get_model_metadata),
+) -> Any:
+    """OpenAI Responses API: the body goes to the `responses` hook as is."""
+    _ensure_hook_available(model_adapter, HookName.RESPONSES)
+
+    kwargs = {"target_type": model_metadata.target_type, "headers": request.headers}
+    association_id = str(uuid.uuid4())
+
+    response = await _await_or_api_error(
+        model_adapter.responses(body, association_id=association_id, **kwargs),
+        detail="Responses request failed.",
+        log_message="Responses request failed.",
+    )
+    reporter: PredictionDataReporter | None = getattr(request.app.state, "prediction_data", None)
+    on_complete = None
+    if reporter is not None:
+        prompt = responses_prompt_text(body)
+
+        def on_complete(response_text: str) -> None:
+            reporter.report(prompt=prompt, response=response_text, association_id=association_id)
+
+    return _format_responses_response(response, request, on_complete)
+
+
 @router.post("/predictUnstructured/")
 @router.post("/predictionsUnstructured/")
 async def predict_unstructured(
@@ -381,7 +414,7 @@ async def predict_unstructured(
     return response
 
 
-REPORTED_ENDPOINTS = frozenset({chat_completions})
+REPORTED_ENDPOINTS = frozenset({chat_completions, create_response})
 
 
 @router.get("/capabilities/", response_model=CapabilitiesResponse)
@@ -479,6 +512,56 @@ def _format_chat_response(
     if on_complete is not None:
         on_complete(_choice_text(payload, "message"))
     return payload
+
+
+def _format_responses_response(
+    response: Any,
+    request: Request,
+    on_complete: Callable[[str], None] | None = None,
+) -> Any:
+    """Serialize a `responses` hook result; ``on_complete`` gets the output text once sent."""
+    if isinstance(response, dict) or getattr(response, "object", None) == "response":
+        payload = _chunk_payload(response, None)
+        if on_complete is not None:
+            on_complete(_response_output_text(payload))
+        return payload
+    events = response if hasattr(response, "__aiter__") else iterate_in_threadpool(iter(response))
+    return StreamingResponse(
+        _stream_response_events(events, request, on_complete), media_type="text/event-stream"
+    )
+
+
+async def _stream_response_events(
+    events: AsyncIterable[Any],
+    request: Request,
+    on_complete: Callable[[str], None] | None = None,
+) -> AsyncIterator[str]:
+    parts: list[str] = []
+    try:
+        async for event in events:
+            payload = _chunk_payload(event, None)
+            if payload.get("type") == "response.output_text.delta":
+                parts.append(str(payload.get("delta", "")))
+            yield f"event: {payload.get('type')}\ndata: {json.dumps(payload)}\n\n"
+    except Exception:
+        logger.exception("Responses stream failed mid-stream.")
+        request.scope.setdefault("state", {})[STREAM_FAILED_STATE_KEY] = True
+        # The 200 status is already sent, so the failure has to be reported in-band.
+        error = {"type": "error", "code": "server_error", "message": RESPONSES_STREAM_ERROR_MESSAGE}
+        yield f"event: error\ndata: {json.dumps(error)}\n\n"
+    else:
+        if on_complete is not None:
+            on_complete("".join(parts))
+
+
+def _response_output_text(payload: Any) -> str:
+    """Return the concatenated ``output_text`` parts of a serialized response object."""
+    texts = []
+    for item in payload.get("output") or []:
+        for part in item.get("content") or []:
+            if part.get("type") == "output_text":
+                texts.append(str(part.get("text", "")))
+    return "".join(texts)
 
 
 def _choice_text(payload: Any, key: str) -> str | None:
