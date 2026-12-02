@@ -2,9 +2,12 @@ import json
 import os
 import shutil
 
+import httpx
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
+from openai import AsyncOpenAI
+from openai import OpenAI
 from openai.types.chat import ChatCompletionChunk
 
 from fastrag.server import app
@@ -385,3 +388,51 @@ def test_predict_uses_target_type_from_code_dir_metadata(monkeypatch, tmp_path, 
 
     assert response.status_code == 200
     assert response.json()["predictions"] == ["score: foo"]
+
+
+def _openai_sse_stream_response():
+    chunk = {
+        "id": "c1",
+        "object": "chat.completion.chunk",
+        "created": 0,
+        "model": "m",
+        "choices": [{"index": 0, "delta": {"content": "hi"}, "finish_reason": None}],
+    }
+    body = f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n"
+    return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=body)
+
+
+@pytest.mark.parametrize("is_async", [False, True])
+def test_chat_openai_client_stream_under_instrumentation(client, is_async):
+    """An instrumented sync OpenAI stream has `__aiter__` too, but only iterates synchronously."""
+    if is_async:
+        openai_client = AsyncOpenAI(
+            api_key="k",
+            base_url="http://upstream.invalid/v1",
+            http_client=httpx.AsyncClient(
+                transport=httpx.MockTransport(lambda _: _openai_sse_stream_response())
+            ),
+        )
+    else:
+        openai_client = OpenAI(
+            api_key="k",
+            base_url="http://upstream.invalid/v1",
+            http_client=httpx.Client(
+                transport=httpx.MockTransport(lambda _: _openai_sse_stream_response())
+            ),
+        )
+
+    async def fake_chat(payload, **kwargs):
+        stream = openai_client.chat.completions.create(
+            model="m", messages=[{"role": "user", "content": "hi"}], stream=True
+        )
+        return await stream if is_async else stream
+
+    client.app.state.model_adapter.chat = fake_chat
+
+    response, body = _read_stream(client)
+
+    assert response.status_code == 200
+    assert '"content": "hi"' in body
+    assert "data: [DONE]" in body
+    assert "error" not in body

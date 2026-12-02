@@ -505,7 +505,9 @@ def _is_non_streaming(response: Any) -> bool:
 def _is_async_streaming_response(response: Any) -> bool:
     if _is_non_streaming(response):
         return False
-    return hasattr(response, "__aiter__")
+    # Tracing wrappers (e.g. the OpenAI instrumentation) define `__aiter__` even around a
+    # sync stream, so look at the wrapped object to tell which kind it really is.
+    return hasattr(getattr(response, "__wrapped__", response), "__aiter__")
 
 
 def _is_streaming_response(response: Any) -> bool:
