@@ -502,25 +502,31 @@ def _is_non_streaming(response: Any) -> bool:
     return getattr(response, "object", None) == "chat.completion"
 
 
-def _innermost(response: Any) -> Any:
-    """Follow the `__wrapped__` chain (as wrapt proxies set it) down to the real object."""
-    seen = {id(response)}
-    while (inner := getattr(response, "__wrapped__", None)) is not None and id(inner) not in seen:
-        seen.add(id(inner))
-        response = inner
-    return response
+def _wrapper_chain(response: Any) -> Iterator[Any]:
+    """Yield the response, then each object down its `__wrapped__` chain."""
+    seen = set()
+    while response is not None and id(response) not in seen:
+        seen.add(id(response))
+        yield response
+        response = getattr(response, "__wrapped__", None)
 
 
 def _is_async_streaming_response(response: Any) -> bool:
     """Tell an async stream from a sync one, even if a tracing wrapper hides the difference.
 
     The OpenAI instrumentation wraps a sync stream in an object that has `__aiter__` too, and
-    wrapt proxies have `__iter__` even around an async stream. So when the object supports both
-    ways of iteration, the innermost wrapped object decides; otherwise the one it supports does.
+    wrapt proxies have `__iter__` even around an async stream. So the outermost layer that
+    supports only one way of iteration decides; if every layer supports both, async wins.
     """
-    if _is_non_streaming(response) or not hasattr(response, "__aiter__"):
+    if _is_non_streaming(response) or not (
+        hasattr(response, "__iter__") or hasattr(response, "__aiter__")
+    ):
         return False
-    return not hasattr(response, "__iter__") or hasattr(_innermost(response), "__aiter__")
+    for layer in _wrapper_chain(response):
+        is_async = hasattr(layer, "__aiter__")
+        if is_async != hasattr(layer, "__iter__"):
+            return is_async
+    return True
 
 
 def _is_streaming_response(response: Any) -> bool:

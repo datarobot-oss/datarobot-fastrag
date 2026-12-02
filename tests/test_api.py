@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import shutil
@@ -469,34 +470,52 @@ class _AsyncOnlyWrapper:
         return _async_gen().__aiter__()
 
 
+class _AsyncProxy(wrapt.ObjectProxy):
+    """A wrapt proxy over an async stream; wrapt itself adds no class-level `__aiter__`."""
+
+    def __aiter__(self):
+        return self.__wrapped__.__aiter__()
+
+
+def _consume(response, is_async):
+    async def collect():
+        return [item async for item in response]
+
+    return asyncio.run(collect()) if is_async else list(response)
+
+
 @pytest.mark.parametrize(
     ("make_response", "expected_async"),
     [
         (_sync_gen, False),
         (_async_gen, True),
         (lambda: wrapt.ObjectProxy(_sync_gen()), False),
-        (lambda: wrapt.ObjectProxy(_async_gen()), True),
         (lambda: wrapt.ObjectProxy(wrapt.ObjectProxy(_sync_gen())), False),
-        (lambda: wrapt.ObjectProxy(wrapt.ObjectProxy(_async_gen())), True),
+        (lambda: _AsyncProxy(_async_gen()), True),
+        (lambda: _AsyncProxy(_AsyncProxy(_async_gen())), True),
         (lambda: _SyncAndAsyncWrapper(_sync_gen()), False),
         (lambda: _SyncAndAsyncWrapper(_async_gen()), True),
         (lambda: _SyncAndAsyncWrapper(_SyncAndAsyncWrapper(_sync_gen())), False),
         (lambda: _SyncAndAsyncWrapper(_SyncAndAsyncWrapper(_async_gen())), True),
         (lambda: _AsyncOnlyWrapper(_sync_gen()), True),
+        (lambda: _SyncAndAsyncWrapper(_AsyncOnlyWrapper(_sync_gen())), True),
     ],
     ids=[
         "sync-gen",
         "async-gen",
         "wrapt-sync",
-        "wrapt-async",
         "wrapt-nested-sync",
+        "wrapt-async",
         "wrapt-nested-async",
         "both-wrapper-sync",
         "both-wrapper-async",
         "both-wrapper-nested-sync",
         "both-wrapper-nested-async",
         "async-only-wrapper",
+        "both-wrapper-over-async-only-wrapper",
     ],
 )
 def test_is_async_streaming_response(make_response, expected_async):
+    """The chosen path is the expected one, and the response really iterates that way."""
     assert _is_async_streaming_response(make_response()) is expected_async
+    assert _consume(make_response(), expected_async) == [1]
