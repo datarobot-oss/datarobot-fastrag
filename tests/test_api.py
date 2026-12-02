@@ -1,12 +1,18 @@
+import asyncio
 import json
 import os
 import shutil
 
+import httpx
 import pandas as pd
 import pytest
+import wrapt
 from fastapi.testclient import TestClient
+from openai import AsyncOpenAI
+from openai import OpenAI
 from openai.types.chat import ChatCompletionChunk
 
+from fastrag.server import _is_async_streaming_response
 from fastrag.server import app
 
 
@@ -385,3 +391,131 @@ def test_predict_uses_target_type_from_code_dir_metadata(monkeypatch, tmp_path, 
 
     assert response.status_code == 200
     assert response.json()["predictions"] == ["score: foo"]
+
+
+def _openai_sse_stream_response():
+    chunk = {
+        "id": "c1",
+        "object": "chat.completion.chunk",
+        "created": 0,
+        "model": "m",
+        "choices": [{"index": 0, "delta": {"content": "hi"}, "finish_reason": None}],
+    }
+    body = f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n"
+    return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=body)
+
+
+@pytest.mark.parametrize("is_async", [False, True])
+def test_chat_openai_client_stream_under_instrumentation(client, is_async):
+    """An instrumented sync OpenAI stream has `__aiter__` too, but only iterates synchronously."""
+    if is_async:
+        openai_client = AsyncOpenAI(
+            api_key="k",
+            base_url="http://upstream.invalid/v1",
+            http_client=httpx.AsyncClient(
+                transport=httpx.MockTransport(lambda _: _openai_sse_stream_response())
+            ),
+        )
+    else:
+        openai_client = OpenAI(
+            api_key="k",
+            base_url="http://upstream.invalid/v1",
+            http_client=httpx.Client(
+                transport=httpx.MockTransport(lambda _: _openai_sse_stream_response())
+            ),
+        )
+
+    async def fake_chat(payload, **kwargs):
+        stream = openai_client.chat.completions.create(
+            model="m", messages=[{"role": "user", "content": "hi"}], stream=True
+        )
+        return await stream if is_async else stream
+
+    client.app.state.model_adapter.chat = fake_chat
+
+    response, body = _read_stream(client)
+
+    assert response.status_code == 200
+    assert '"content": "hi"' in body
+    assert "data: [DONE]" in body
+    assert "error" not in body
+
+
+def _sync_gen():
+    yield 1
+
+
+async def _async_gen():
+    yield 1
+
+
+class _SyncAndAsyncWrapper:
+    """Like a tracing wrapper: iterable both ways, whatever it wraps."""
+
+    def __init__(self, inner):
+        self.__wrapped__ = inner
+
+    def __iter__(self):
+        return iter(self.__wrapped__)
+
+    def __aiter__(self):
+        return self.__wrapped__.__aiter__()
+
+
+class _AsyncOnlyWrapper:
+    def __init__(self, inner):
+        self.__wrapped__ = inner
+
+    def __aiter__(self):
+        return _async_gen().__aiter__()
+
+
+class _AsyncProxy(wrapt.ObjectProxy):
+    """A wrapt proxy over an async stream; wrapt itself adds no class-level `__aiter__`."""
+
+    def __aiter__(self):
+        return self.__wrapped__.__aiter__()
+
+
+def _consume(response, is_async):
+    async def collect():
+        return [item async for item in response]
+
+    return asyncio.run(collect()) if is_async else list(response)
+
+
+@pytest.mark.parametrize(
+    ("make_response", "expected_async"),
+    [
+        (_sync_gen, False),
+        (_async_gen, True),
+        (lambda: wrapt.ObjectProxy(_sync_gen()), False),
+        (lambda: wrapt.ObjectProxy(wrapt.ObjectProxy(_sync_gen())), False),
+        (lambda: _AsyncProxy(_async_gen()), True),
+        (lambda: _AsyncProxy(_AsyncProxy(_async_gen())), True),
+        (lambda: _SyncAndAsyncWrapper(_sync_gen()), False),
+        (lambda: _SyncAndAsyncWrapper(_async_gen()), True),
+        (lambda: _SyncAndAsyncWrapper(_SyncAndAsyncWrapper(_sync_gen())), False),
+        (lambda: _SyncAndAsyncWrapper(_SyncAndAsyncWrapper(_async_gen())), True),
+        (lambda: _AsyncOnlyWrapper(_sync_gen()), True),
+        (lambda: _SyncAndAsyncWrapper(_AsyncOnlyWrapper(_sync_gen())), True),
+    ],
+    ids=[
+        "sync-gen",
+        "async-gen",
+        "wrapt-sync",
+        "wrapt-nested-sync",
+        "wrapt-async",
+        "wrapt-nested-async",
+        "both-wrapper-sync",
+        "both-wrapper-async",
+        "both-wrapper-nested-sync",
+        "both-wrapper-nested-async",
+        "async-only-wrapper",
+        "both-wrapper-over-async-only-wrapper",
+    ],
+)
+def test_is_async_streaming_response(make_response, expected_async):
+    """The chosen path is the expected one, and the response really iterates that way."""
+    assert _is_async_streaming_response(make_response()) is expected_async
+    assert _consume(make_response(), expected_async) == [1]

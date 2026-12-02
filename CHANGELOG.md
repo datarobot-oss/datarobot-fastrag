@@ -9,6 +9,10 @@ All notable changes to `datarobot-fastrag` are recorded here. The format follows
 
 <!-- version list -->
 
+## v0.2.17 (2026-12-02)
+
+- Streaming `chat()` responses from a sync OpenAI client no longer fail with `'Stream' object has no attribute '__anext__'` when OpenAI tracing is on. fastrag now checks the whole chain of wrapped objects to tell a sync stream from an async one.
+
 ## v0.2.16 (2026-11-18)
 
 - `fastrag server --code-dir` now reads `targetType`, `targetName` and the class labels from `<code-dir>/model-metadata.yaml`, so a text generation model works locally without `TARGET_TYPE`. Env vars still win over the file.

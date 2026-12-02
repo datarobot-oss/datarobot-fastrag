@@ -502,10 +502,31 @@ def _is_non_streaming(response: Any) -> bool:
     return getattr(response, "object", None) == "chat.completion"
 
 
+def _wrapper_chain(response: Any) -> Iterator[Any]:
+    """Yield the response, then each object down its `__wrapped__` chain."""
+    seen = set()
+    while response is not None and id(response) not in seen:
+        seen.add(id(response))
+        yield response
+        response = getattr(response, "__wrapped__", None)
+
+
 def _is_async_streaming_response(response: Any) -> bool:
-    if _is_non_streaming(response):
+    """Tell an async stream from a sync one, even if a tracing wrapper hides the difference.
+
+    The OpenAI instrumentation wraps a sync stream in an object that has `__aiter__` too, and
+    wrapt proxies have `__iter__` even around an async stream. So the outermost layer that
+    supports only one way of iteration decides; if every layer supports both, async wins.
+    """
+    if _is_non_streaming(response) or not (
+        hasattr(response, "__iter__") or hasattr(response, "__aiter__")
+    ):
         return False
-    return hasattr(response, "__aiter__")
+    for layer in _wrapper_chain(response):
+        is_async = hasattr(layer, "__aiter__")
+        if is_async != hasattr(layer, "__iter__"):
+            return is_async
+    return True
 
 
 def _is_streaming_response(response: Any) -> bool:
