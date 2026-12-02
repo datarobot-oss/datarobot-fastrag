@@ -5,11 +5,13 @@ import shutil
 import httpx
 import pandas as pd
 import pytest
+import wrapt
 from fastapi.testclient import TestClient
 from openai import AsyncOpenAI
 from openai import OpenAI
 from openai.types.chat import ChatCompletionChunk
 
+from fastrag.server import _is_async_streaming_response
 from fastrag.server import app
 
 
@@ -436,3 +438,65 @@ def test_chat_openai_client_stream_under_instrumentation(client, is_async):
     assert '"content": "hi"' in body
     assert "data: [DONE]" in body
     assert "error" not in body
+
+
+def _sync_gen():
+    yield 1
+
+
+async def _async_gen():
+    yield 1
+
+
+class _SyncAndAsyncWrapper:
+    """Like a tracing wrapper: iterable both ways, whatever it wraps."""
+
+    def __init__(self, inner):
+        self.__wrapped__ = inner
+
+    def __iter__(self):
+        return iter(self.__wrapped__)
+
+    def __aiter__(self):
+        return self.__wrapped__.__aiter__()
+
+
+class _AsyncOnlyWrapper:
+    def __init__(self, inner):
+        self.__wrapped__ = inner
+
+    def __aiter__(self):
+        return _async_gen().__aiter__()
+
+
+@pytest.mark.parametrize(
+    ("make_response", "expected_async"),
+    [
+        (_sync_gen, False),
+        (_async_gen, True),
+        (lambda: wrapt.ObjectProxy(_sync_gen()), False),
+        (lambda: wrapt.ObjectProxy(_async_gen()), True),
+        (lambda: wrapt.ObjectProxy(wrapt.ObjectProxy(_sync_gen())), False),
+        (lambda: wrapt.ObjectProxy(wrapt.ObjectProxy(_async_gen())), True),
+        (lambda: _SyncAndAsyncWrapper(_sync_gen()), False),
+        (lambda: _SyncAndAsyncWrapper(_async_gen()), True),
+        (lambda: _SyncAndAsyncWrapper(_SyncAndAsyncWrapper(_sync_gen())), False),
+        (lambda: _SyncAndAsyncWrapper(_SyncAndAsyncWrapper(_async_gen())), True),
+        (lambda: _AsyncOnlyWrapper(_sync_gen()), True),
+    ],
+    ids=[
+        "sync-gen",
+        "async-gen",
+        "wrapt-sync",
+        "wrapt-async",
+        "wrapt-nested-sync",
+        "wrapt-nested-async",
+        "both-wrapper-sync",
+        "both-wrapper-async",
+        "both-wrapper-nested-sync",
+        "both-wrapper-nested-async",
+        "async-only-wrapper",
+    ],
+)
+def test_is_async_streaming_response(make_response, expected_async):
+    assert _is_async_streaming_response(make_response()) is expected_async

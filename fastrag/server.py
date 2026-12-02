@@ -502,12 +502,25 @@ def _is_non_streaming(response: Any) -> bool:
     return getattr(response, "object", None) == "chat.completion"
 
 
+def _innermost(response: Any) -> Any:
+    """Follow the `__wrapped__` chain (as wrapt proxies set it) down to the real object."""
+    seen = {id(response)}
+    while (inner := getattr(response, "__wrapped__", None)) is not None and id(inner) not in seen:
+        seen.add(id(inner))
+        response = inner
+    return response
+
+
 def _is_async_streaming_response(response: Any) -> bool:
-    if _is_non_streaming(response):
+    """Tell an async stream from a sync one, even if a tracing wrapper hides the difference.
+
+    The OpenAI instrumentation wraps a sync stream in an object that has `__aiter__` too, and
+    wrapt proxies have `__iter__` even around an async stream. So when the object supports both
+    ways of iteration, the innermost wrapped object decides; otherwise the one it supports does.
+    """
+    if _is_non_streaming(response) or not hasattr(response, "__aiter__"):
         return False
-    # Tracing wrappers (e.g. the OpenAI instrumentation) define `__aiter__` even around a
-    # sync stream, so look at the wrapped object to tell which kind it really is.
-    return hasattr(getattr(response, "__wrapped__", response), "__aiter__")
+    return not hasattr(response, "__iter__") or hasattr(_innermost(response), "__aiter__")
 
 
 def _is_streaming_response(response: Any) -> bool:
