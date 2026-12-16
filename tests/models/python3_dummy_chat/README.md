@@ -43,8 +43,8 @@ api_token = "not-needed"
 client = OpenAI(base_url=url, api_key=api_token, _strict_response_validation=False)
 
 response = client.chat.completions.create(
-    model='gpt-4o-mini',
-    messages=[ {'role': 'user', 'content': 'Greetings'} ],
+    model="gpt-4o-mini",
+    messages=[{"role": "user", "content": "Greetings"}],
     temperature=0,
 )
 print(response)
