@@ -1,4 +1,4 @@
-# This repository is public. Do not put here any private DataRobot or customer's data: code, datasets, model artifacts, etc.
+# This repository is public. Do not add any private DataRobot or customer data: code, datasets, model artifacts, etc.
 
 ## RATIONALE
 
