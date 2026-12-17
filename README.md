@@ -42,6 +42,8 @@ cd datarobot-fastrag
 uv pip install -e .
 ```
 
+The repo pins its development Python in `.python-version`, which uv picks up automatically (`uv sync` creates a `.venv` with that version). Please also install the pre-commit hooks (`pre-commit install`) before committing. See [Development setup in CONTRIBUTING.md](https://github.com/datarobot-oss/datarobot-fastrag/blob/main/CONTRIBUTING.md#development-setup) for details.
+
 ## Writing a custom LLM model
 
 FastRAG uses the same `custom.py` hook convention as DRUM. For LLM models, you implement `chat()`. Making it `async` is what unlocks the throughput benefit.
