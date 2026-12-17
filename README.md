@@ -130,7 +130,7 @@ print(response.choices[0].message.content)
 
 ### Step 4 — deploy on DataRobot
 
-Upload `custom.py` and `model-metadata.yaml` as a custom model in the DataRobot UI, and select the **[GenAI] Python 3.14 with Moderations** execution environment. The environment starts FastRAG for text generation and vector database models. See [How a GenAI custom model is served](docs/fastrag-rollout-flowchart.md).
+Upload `custom.py` and `model-metadata.yaml` as a custom model in the DataRobot UI, and select the **[GenAI] Python 3.14 with Moderations** execution environment. The environment starts FastRAG for text generation and vector database models. See [How a GenAI custom model is served](https://github.com/datarobot-oss/datarobot-fastrag/blob/main/docs/fastrag-rollout-flowchart.md).
 
 ### All supported hooks
 
@@ -164,7 +164,7 @@ async def chat(completion_create_params, model, **kwargs):
     # non-streaming fallback ...
 ```
 
-A complete working example (including streaming) is at [`tests/models/python3_dummy_chat/custom.py`](tests/models/python3_dummy_chat/custom.py).
+A complete working example (including streaming) is at [`tests/models/python3_dummy_chat/custom.py`](https://github.com/datarobot-oss/datarobot-fastrag/blob/main/tests/models/python3_dummy_chat/custom.py).
 
 ## Configuration
 
