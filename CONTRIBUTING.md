@@ -53,6 +53,25 @@ pre-commit run --all-files
 
 If a hook changes a file, for example by removing trailing whitespace, the commit stops. Stage the fixed file and commit again.
 
+## Changelog and releases
+
+Releases are driven by the version in `pyproject.toml`. When a PR that bumps it merges to `main`, CI tags the merge commit `v<version>`, creates a GitHub release from that version's `CHANGELOG.md` section, and publishes the package to [PyPI](https://pypi.org/project/datarobot-fastrag/).
+
+So every PR either ships a release or skips the changelog:
+
+- **Changes users should get (code, dependencies, anything in the published package):** bump the version and add a `CHANGELOG.md` entry in the same PR. `make bump` does both, and updates `uv.lock` to match:
+
+  ```bash
+  make bump NOTES="Fixed the thing;Added the other thing"   # patch; add PART=minor or PART=major
+  make changelog-check                                      # the same check CI runs on the PR
+  ```
+
+- **Changes that don't need a release (docs, CI, tests, dev tooling):** don't bump the version or touch `CHANGELOG.md`. Add the `skip-changelog` label to the PR instead. The changelog check then skips, and merging doesn't tag or publish anything.
+
+The changelog only has versioned entries (there's no "Unreleased" section), so you can't add an entry without bumping the version. A `skip-changelog` change goes out with the next release, but isn't listed in its changelog entry.
+
+Because the README is also the PyPI project page, README changes only show up on PyPI after the next release.
+
 ## Opening new issues
 
 - Before opening a new issue check if there are any existing issues or pull requests that match your case
