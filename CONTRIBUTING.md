@@ -12,7 +12,7 @@ Guidelines for developing and contributing to this project.
 
 ### Python version
 
-The repo pins its development Python version in [`.python-version`](.python-version) (this is ignored by git). The package supports Python `>=3.13` (see `requires-python` in `pyproject.toml`), and CI also runs on 3.13.
+Choose a local development Python version with `uv python pin 3.15`; this creates the `.python-version` file (which is ignored by git). The package supports Python `>=3.13` (see `requires-python` in `pyproject.toml`), and CI also runs on 3.13.
 
 [uv](https://docs.astral.sh/uv/) reads `.python-version` automatically, and downloads that Python if you don't already have it:
 
@@ -27,10 +27,11 @@ uv sync              # creates .venv with the pinned Python and installs the dev
 
 To try a different version without editing the file, pass it explicitly, for example `uv sync --python 3.13`. To change your local pin, run `uv python pin <version>`.
 
-If you don't use uv, [pyenv](https://github.com/pyenv/pyenv) also reads `.python-version`. Run `pyenv install` in the repo, then create a virtualenv with that interpreter:
+If you don't use uv, [pyenv](https://github.com/pyenv/pyenv) can install the development version explicitly:
 
 ```bash
-pyenv install            # installs the version in .python-version
+pyenv install 3.15
+pyenv local 3.15
 python -m venv .venv
 source .venv/bin/activate
 pip install -e .

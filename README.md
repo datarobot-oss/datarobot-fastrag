@@ -39,10 +39,12 @@ For local development from source:
 ```bash
 git clone https://github.com/datarobot-oss/datarobot-fastrag
 cd datarobot-fastrag
-uv pip install -e .
+uv python pin 3.15   # writes a local .python-version (ignored by git) that uv picks up
+uv sync              # creates .venv with that Python and installs the dev dependencies
+pre-commit install   # installs the git hooks; needs pre-commit, e.g. `uv tool install pre-commit`
 ```
 
-The repo pins its development Python in `.python-version`, which uv picks up automatically (`uv sync` creates a `.venv` with that version). Please also install the pre-commit hooks (`pre-commit install`) before committing. See [Development setup in CONTRIBUTING.md](https://github.com/datarobot-oss/datarobot-fastrag/blob/main/CONTRIBUTING.md#development-setup) for details.
+See [Development setup in CONTRIBUTING.md](https://github.com/datarobot-oss/datarobot-fastrag/blob/main/CONTRIBUTING.md#development-setup) for details.
 
 ## Writing a custom LLM model
 
