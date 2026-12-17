@@ -22,7 +22,7 @@ Existing DRUM `custom.py` files work without modification — sync hooks are run
 
 ## Installation
 
-FastRAG requires Python 3.12 or later.
+FastRAG is published on [PyPI](https://pypi.org/project/datarobot-fastrag/) and requires Python 3.13 or later.
 
 ```bash
 pip install datarobot-fastrag
