@@ -70,10 +70,12 @@ The minimal interface for a chat model:
 # custom.py
 import httpx
 
+
 async def load_model(code_dir: str):
     # Return anything — it is passed as `model` to every hook.
     # Initialise your clients here (LLM, vector DB, etc).
     return httpx.AsyncClient()
+
 
 async def chat(completion_create_params: dict, model, **kwargs):
     messages = completion_create_params["messages"]
@@ -88,11 +90,13 @@ async def chat(completion_create_params: dict, model, **kwargs):
         "object": "chat.completion",
         "created": 0,
         "model": completion_create_params["model"],
-        "choices": [{
-            "index": 0,
-            "message": {"role": "assistant", "content": f"Echo: {user_prompt}"},
-            "finish_reason": "stop",
-        }],
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": f"Echo: {user_prompt}"},
+                "finish_reason": "stop",
+            }
+        ],
         "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
     }
 ```
@@ -148,10 +152,14 @@ Return a generator from `chat()` that yields `ChatCompletionChunk` objects (or p
 ```python
 async def chat(completion_create_params, model, **kwargs):
     if completion_create_params.get("stream"):
+
         async def gen():
             for token in ["Hello", " world"]:
-                yield {"choices": [{"delta": {"content": token}, "finish_reason": None, "index": 0}]}
+                yield {
+                    "choices": [{"delta": {"content": token}, "finish_reason": None, "index": 0}]
+                }
             yield {"choices": [{"delta": {}, "finish_reason": "stop", "index": 0}]}
+
         return gen()
     # non-streaming fallback ...
 ```

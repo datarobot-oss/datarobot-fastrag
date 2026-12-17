@@ -65,6 +65,7 @@ fmt:
 	@uv run ruff format .
 	@uv run ruff format tests
 
+.PHONY: fix
 fix:
 	@uv run ruff check --select I --fix tests .
 	@uv run ruff check . --fix
@@ -101,6 +102,7 @@ changelog-check: ## Verify CHANGELOG.md documents the version in pyproject.toml
 bump: ## Bump version in pyproject/uv.lock/CHANGELOG (PART=patch|minor|major, NOTES="a;b")
 	@uv run scripts/bump_version.py $(or $(PART),patch) --notes "$(NOTES)"
 
+.PHONY: ci
 ci: lint mypy fmt test
 
 .PHONY: verify

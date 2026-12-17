@@ -9,6 +9,10 @@ All notable changes to `datarobot-fastrag` are recorded here. The format follows
 
 <!-- version list -->
 
+## v0.2.18 (2026-12-16)
+
+- Python 3.15 is now supported for development: `uv sync` no longer fails building `watchfiles` and `pydantic-core` from source. The lockfile now pins `watchfiles` 1.3.0, `pydantic` 2.14.4 and `pydantic-core` 2.50.5, which ship 3.15 wheels. The published package's dependency ranges are unchanged.
+
 ## v0.2.17 (2026-12-02)
 
 - Streaming `chat()` responses from a sync OpenAI client no longer fail with `'Stream' object has no attribute '__anext__'` when OpenAI tracing is on. fastrag now checks the whole chain of wrapped objects to tell a sync stream from an async one.
