@@ -125,7 +125,10 @@ def test_chat_per_model(chat_client):
 )
 def test_server_starts_for_served_target_types(monkeypatch, target_type):
     monkeypatch.setenv("CODE_DIR", os.path.join(MODELS_DIR, "python3_dummy_textgen"))
-    monkeypatch.setenv("TARGET_TYPE", target_type)
+    if target_type is None:
+        monkeypatch.delenv("TARGET_TYPE", raising=False)
+    else:
+        monkeypatch.setenv("TARGET_TYPE", target_type)
     with TestClient(app) as c:
         assert c.get("/info/").status_code == 200
 
