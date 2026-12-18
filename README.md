@@ -22,7 +22,7 @@ Existing DRUM `custom.py` files work without modification — sync hooks are run
 
 ## Installation
 
-FastRAG requires Python 3.12 or later.
+FastRAG is published on [PyPI](https://pypi.org/project/datarobot-fastrag/) and requires Python 3.13 or later.
 
 ```bash
 pip install datarobot-fastrag
@@ -39,8 +39,12 @@ For local development from source:
 ```bash
 git clone https://github.com/datarobot-oss/datarobot-fastrag
 cd datarobot-fastrag
-uv pip install -e .
+uv python pin 3.15   # writes a local .python-version (ignored by git) that uv picks up
+uv sync              # creates .venv with that Python and installs the dev dependencies
+pre-commit install   # installs the git hooks; needs pre-commit, e.g. `uv tool install pre-commit`
 ```
+
+See [Development setup in CONTRIBUTING.md](https://github.com/datarobot-oss/datarobot-fastrag/blob/main/CONTRIBUTING.md#development-setup) for details.
 
 ## Writing a custom LLM model
 
@@ -130,7 +134,7 @@ print(response.choices[0].message.content)
 
 ### Step 4 — deploy on DataRobot
 
-Upload `custom.py` and `model-metadata.yaml` as a custom model in the DataRobot UI, and select the **[GenAI] Python 3.14 with Moderations** execution environment. The environment starts FastRAG for text generation and vector database models. See [How a GenAI custom model is served](docs/fastrag-rollout-flowchart.md).
+Upload `custom.py` and `model-metadata.yaml` as a custom model in the DataRobot UI, and select the **[GenAI] Python 3.14 with Moderations** execution environment. The environment starts FastRAG for text generation and vector database models. See [How a GenAI custom model is served](https://github.com/datarobot-oss/datarobot-fastrag/blob/main/docs/fastrag-rollout-flowchart.md).
 
 ### All supported hooks
 
@@ -164,7 +168,7 @@ async def chat(completion_create_params, model, **kwargs):
     # non-streaming fallback ...
 ```
 
-A complete working example (including streaming) is at [`tests/models/python3_dummy_chat/custom.py`](tests/models/python3_dummy_chat/custom.py).
+A complete working example (including streaming) is at [`tests/models/python3_dummy_chat/custom.py`](https://github.com/datarobot-oss/datarobot-fastrag/blob/main/tests/models/python3_dummy_chat/custom.py).
 
 ## Configuration
 
