@@ -9,6 +9,10 @@ All notable changes to `datarobot-fastrag` are recorded here. The format follows
 
 <!-- version list -->
 
+## v0.2.19 (2026-12-18)
+
+- ALIFE-2896: fastrag server now fails at startup with a clear message when TARGET_TYPE or model-metadata.yaml sets regression, classification, anomaly or geopoint, instead of returning predictions the prediction server rejects. An unset target type still starts.
+
 ## v0.2.18 (2026-12-16)
 
 - Python 3.15 is now supported for development: `uv sync` no longer fails building `watchfiles` and `pydantic-core` from source. The lockfile now pins `watchfiles` 1.3.0, `pydantic` 2.14.4 and `pydantic-core` 2.50.5, which ship 3.15 wheels. The published package's dependency ranges are unchanged.

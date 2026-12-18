@@ -40,6 +40,20 @@ class TargetType(str, Enum):
         ]
 
 
+SERVED_TARGET_TYPES = frozenset(
+    {
+        TargetType.TEXT_GENERATION,
+        TargetType.VECTOR_DATABASE,
+        TargetType.AGENTIC_WORKFLOW,
+        TargetType.UNSTRUCTURED,
+    }
+)
+
+
+class UnsupportedTargetTypeError(ValueError):
+    pass
+
+
 class InferenceModelConfig(BaseModel):
     target_name: str = Field(default="target", alias="targetName")
     positive_class_label: Optional[str] = Field(default=None, alias="positiveClassLabel")
@@ -88,6 +102,21 @@ class ModelMetadata(BaseModel):
             metadata = cls.from_yaml(runtime_params_file)
         metadata.merge_env_overrides()
         return metadata
+
+    def ensure_target_type_served(self) -> None:
+        """Raise if the target type was set explicitly and FastRAG does not serve it.
+
+        An unset target type keeps the `regression` default, so local runs without
+        any metadata still start.
+        """
+        if "target_type" not in self.model_fields_set or self.target_type in SERVED_TARGET_TYPES:
+            return
+        raise UnsupportedTargetTypeError(
+            f"FastRAG does not support the {self.target_type.value} target type. "
+            "It serves text generation, vector database, agentic workflow and unstructured "
+            "models. For regression, classification and other model types use a DRUM-based "
+            "drop-in environment."
+        )
 
     def merge_env_overrides(self) -> None:
         if target_type := os.environ.get("TARGET_TYPE"):

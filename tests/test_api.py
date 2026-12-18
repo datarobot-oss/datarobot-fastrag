@@ -237,9 +237,7 @@ def test_chat_stream_failure_before_first_chunk_emits_error_event(client):
 
 def test_predict_contract_violation_returns_422(monkeypatch, test_model_dir):
     monkeypatch.setenv("CODE_DIR", test_model_dir)
-    monkeypatch.setenv("TARGET_TYPE", "binary")
-    monkeypatch.setenv("POSITIVE_CLASS_LABEL", "Yes")
-    monkeypatch.setenv("NEGATIVE_CLASS_LABEL", "No")
+    monkeypatch.setenv("TARGET_TYPE", "vectordatabase")
 
     with TestClient(app) as c:
         csv_content = b"a,promptText\n1,foo"

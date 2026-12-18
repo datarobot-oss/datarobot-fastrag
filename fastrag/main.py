@@ -5,6 +5,8 @@ import sys
 import uvicorn
 import yaml
 
+from .model_metadata import ModelMetadata
+from .model_metadata import UnsupportedTargetTypeError
 from .runtime_parameters import RuntimeParametersLoader
 from .settings import load_settings
 
@@ -75,6 +77,14 @@ def run_server(args: argparse.Namespace) -> None:
         port = int(str_port)
     except ValueError:
         logger.error("Invalid address format. Use host:port")
+        sys.exit(1)
+
+    try:
+        ModelMetadata.for_server(
+            settings.code_dir, settings.runtime_params_file
+        ).ensure_target_type_served()
+    except UnsupportedTargetTypeError as e:
+        logger.error(str(e))
         sys.exit(1)
 
     logger.info(f"Running server on {host}:{port} with {settings.workers} workers")
