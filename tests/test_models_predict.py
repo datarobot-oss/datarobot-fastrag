@@ -3,38 +3,12 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 
+from fastrag.model_metadata import UnsupportedTargetTypeError
 from fastrag.server import app
 
 MODELS_DIR = os.path.join(os.path.dirname(__file__), "models")
 
 _SCORE_CASES = [
-    {
-        "target": "anomaly",
-        "env": {"TARGET_TYPE": "anomaly"},
-        "csv": b"a,b\n1,2\n3,4",
-    },
-    {
-        "target": "binary",
-        "env": {
-            "TARGET_TYPE": "binary",
-            "POSITIVE_CLASS_LABEL": "yes",
-            "NEGATIVE_CLASS_LABEL": "no",
-        },
-        "csv": b"a,b\n1,2",
-    },
-    {
-        "target": "multiclass",
-        "env": {
-            "TARGET_TYPE": "multiclass",
-            "CLASS_LABELS": "a,b,c",
-        },
-        "csv": b"a,b\n1,2",
-    },
-    {
-        "target": "regression",
-        "env": {"TARGET_TYPE": "regression"},
-        "csv": b"a,b\n1,2",
-    },
     {
         "target": "textgen",
         "env": {"TARGET_TYPE": "textgeneration"},
@@ -144,3 +118,24 @@ def test_chat_per_model(chat_client):
     assert response.status_code == 200
     data = response.json()
     assert data["choices"][0]["message"]["content"]
+
+
+@pytest.mark.parametrize(
+    "target_type", ["textgeneration", "VectorDatabase", "agenticworkflow", "unstructured"]
+)
+def test_server_starts_for_served_target_types(monkeypatch, target_type):
+    monkeypatch.setenv("CODE_DIR", os.path.join(MODELS_DIR, "python3_dummy_textgen"))
+    monkeypatch.setenv("TARGET_TYPE", target_type)
+    with TestClient(app) as c:
+        assert c.get("/info/").status_code == 200
+
+
+@pytest.mark.parametrize(
+    "target_type", ["regression", "Binary", "multiclass", "anomaly", "geopoint"]
+)
+def test_server_refuses_unsupported_target_types(monkeypatch, target_type):
+    monkeypatch.setenv("CODE_DIR", os.path.join(MODELS_DIR, "python3_dummy_textgen"))
+    monkeypatch.setenv("TARGET_TYPE", target_type)
+    with pytest.raises(UnsupportedTargetTypeError, match="use a DRUM-based drop-in environment"):
+        with TestClient(app):
+            pass

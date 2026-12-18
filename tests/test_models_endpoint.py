@@ -138,7 +138,7 @@ def test_models_without_hook_skip_empty_llm_id(monkeypatch, tmp_path, payload):
 
 
 def test_models_rejected_for_other_target_types(monkeypatch):
-    with _client(monkeypatch, "regression") as c:
+    with _client(monkeypatch, "unstructured") as c:
         response = c.get("/models")
 
     assert response.status_code == 404

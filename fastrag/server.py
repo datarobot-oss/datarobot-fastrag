@@ -188,6 +188,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.model_metadata = ModelMetadata.for_server(
         settings.code_dir, settings.runtime_params_file
     )
+    app.state.model_metadata.ensure_target_type_served()
 
     hook_loader = HookLoader(settings.code_dir, max_workers=settings.thread_pool_workers)
     model_adapter = await hook_loader.load()
