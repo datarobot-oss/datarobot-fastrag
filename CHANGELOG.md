@@ -9,10 +9,6 @@ All notable changes to `datarobot-fastrag` are recorded here. The format follows
 
 <!-- version list -->
 
-## v0.2.20 (2026-12-21)
-- Add a minimum version for `httpcore2`: `>=2.10.0`.
-- Add a minimum version for `httpx2`: `>=2.12.0`.
-
 ## v0.2.19 (2026-12-18)
 
 - ALIFE-2896: fastrag server now fails at startup with a clear message when TARGET_TYPE or model-metadata.yaml sets regression, classification, anomaly or geopoint, instead of returning predictions the prediction server rejects. An unset target type still starts.
