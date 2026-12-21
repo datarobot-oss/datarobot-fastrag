@@ -20,6 +20,11 @@
 # To try an unreleased change from a local cve-sync checkout:
 #
 #   CVE_SYNC_FROM=~/workspaces/cve-sync <run the status command>
+#
+# Extra flags go straight to the CLI through CVE_SYNC_ARGS:
+#
+#   make cve-sync-wiring CVE_SYNC_ARGS=--write
+#   make cve-sync-sync CVE_SYNC_ARGS=--repair-declared
 
 CVE_SYNC_REPO_URL ?= https://github.com/datarobot-oss/cve-sync.git
 CVE_SYNC_REF ?= main
@@ -29,41 +34,49 @@ CVE_SYNC_FROM ?= git+$(CVE_SYNC_REPO_URL)@$(CVE_SYNC_REF)
 # run from a subdirectory would target the wrong tree.
 CVE_SYNC_TARGET ?= $(abspath $(dir $(firstword $(MAKEFILE_LIST))))
 CVE_SYNC_BASE_REF ?= origin/main
+CVE_SYNC_ARGS ?=
 CVE_SYNC := uvx --from "$(CVE_SYNC_FROM)" cve-sync
 
 .PHONY: cve-sync-roots
+cve-sync-roots: export CVE_SYNC_INVOKED_AS := make cve-sync-roots
 cve-sync-roots:  ## List the resolution roots cve-sync acts on. Each needs its own residue.
-	@$(CVE_SYNC) roots --target $(CVE_SYNC_TARGET)
+	@$(CVE_SYNC) roots --target $(CVE_SYNC_TARGET) $(CVE_SYNC_ARGS)
 
 .PHONY: cve-sync-status
+cve-sync-status: export CVE_SYNC_INVOKED_AS := make cve-sync-status
 cve-sync-status:  ## Is any root's residue behind the policy? Reads only, writes nothing.
-	@$(CVE_SYNC) sync --target $(CVE_SYNC_TARGET) --dry-run
+	@$(CVE_SYNC) sync --target $(CVE_SYNC_TARGET) --dry-run $(CVE_SYNC_ARGS)
 
 .PHONY: cve-sync-sync
+cve-sync-sync: export CVE_SYNC_INVOKED_AS := make cve-sync-sync
 cve-sync-sync:  ## Splice the residue into every root and re-lock.
-	@$(CVE_SYNC) sync --target $(CVE_SYNC_TARGET) --apply
+	@$(CVE_SYNC) sync --target $(CVE_SYNC_TARGET) --apply $(CVE_SYNC_ARGS)
 
 # Per root, because overrides are scoped per project. A bare `render`
 # emits only the global floors, which is not what any one root carries.
 .PHONY: cve-sync-render
+cve-sync-render: export CVE_SYNC_INVOKED_AS := make cve-sync-render
 cve-sync-render:  ## Print every floor plus each root's own overrides. Unscoped, unlike what sync writes.
-	@$(CVE_SYNC) render --format toml --target $(CVE_SYNC_TARGET) --all-roots
+	@$(CVE_SYNC) render --format toml --target $(CVE_SYNC_TARGET) --all-roots $(CVE_SYNC_ARGS)
 
 .PHONY: cve-sync-audit
+cve-sync-audit: export CVE_SYNC_INVOKED_AS := make cve-sync-audit
 cve-sync-audit:  ## What is vulnerable here that policy does not already cover. Reads only.
-	@$(CVE_SYNC) audit --target $(CVE_SYNC_TARGET)
+	@$(CVE_SYNC) audit --target $(CVE_SYNC_TARGET) $(CVE_SYNC_ARGS)
 
 .PHONY: cve-sync-check
+cve-sync-check: export CVE_SYNC_INVOKED_AS := make cve-sync-check
 cve-sync-check:  ## Strict floor gate over every lock in the repo. Every violation counts.
-	@$(CVE_SYNC) check --target $(CVE_SYNC_TARGET)
+	@$(CVE_SYNC) check --target $(CVE_SYNC_TARGET) $(CVE_SYNC_ARGS)
 
 # A copier template ships pre-baked lock artifacts, and those are what
 # reach a customer. `check` already covers them; this narrows to just them.
 # Worth running even when `sync` is clean: a current residue does not prove
 # the committed locks were regenerated.
 .PHONY: cve-sync-check-templates
+cve-sync-check-templates: export CVE_SYNC_INVOKED_AS := make cve-sync-check-templates
 cve-sync-check-templates:  ## Floor gate over the lock artifacts a copier template ships.
-	@$(CVE_SYNC) check --target $(CVE_SYNC_TARGET) --scope templates
+	@$(CVE_SYNC) check --target $(CVE_SYNC_TARGET) --scope templates $(CVE_SYNC_ARGS)
 
 # Safe to require, unlike `check`: a strict check reds every open pull
 # request the moment a floor lands upstream.
@@ -72,21 +85,25 @@ cve-sync-check-templates:  ## Floor gate over the lock artifacts a copier templa
 # <rev>:<path>` one by hand: a missing path can yield empty output, which
 # parses as an empty lock and passes.
 .PHONY: cve-sync-gate
+cve-sync-gate: export CVE_SYNC_INVOKED_AS := make cve-sync-gate
 cve-sync-gate:  ## What CI runs on a PR: fail only on violations this branch introduces relative to the base ref. A floor landing upstream never fails it.
-	@$(CVE_SYNC) check --target $(CVE_SYNC_TARGET) --baseline-ref $(CVE_SYNC_BASE_REF)
+	@$(CVE_SYNC) check --target $(CVE_SYNC_TARGET) --baseline-ref $(CVE_SYNC_BASE_REF) $(CVE_SYNC_ARGS)
 
 # In a copier template repo the template is the product. Keep the strict
 # check-templates on the scheduled job too: this asks whether the branch
 # introduced a violation, strict asks whether the shipped locks comply.
 .PHONY: cve-sync-gate-templates
+cve-sync-gate-templates: export CVE_SYNC_INVOKED_AS := make cve-sync-gate-templates
 cve-sync-gate-templates:  ## What CI runs on a PR for a copier template's shipped locks: fail only on violations this branch introduces.
-	@$(CVE_SYNC) check --target $(CVE_SYNC_TARGET) --scope templates --baseline-ref $(CVE_SYNC_BASE_REF)
+	@$(CVE_SYNC) check --target $(CVE_SYNC_TARGET) --scope templates --baseline-ref $(CVE_SYNC_BASE_REF) $(CVE_SYNC_ARGS)
 
 # CI rewrites this file on every resync, so a mismatch means the local
-# checkout is behind. Pull, or run the resync.
+# checkout is behind. Pull, run the resync, or refresh it in place by
+# passing --write through to the CLI.
 .PHONY: cve-sync-wiring
+cve-sync-wiring: export CVE_SYNC_INVOKED_AS := make cve-sync-wiring
 cve-sync-wiring:  ## Is this repo's vendored cve-sync command file current with upstream?
-	@$(CVE_SYNC) wiring --target $(CVE_SYNC_TARGET) --check
+	@$(CVE_SYNC) wiring --target $(CVE_SYNC_TARGET) $(CVE_SYNC_ARGS)
 
 .PHONY: cve-sync-fix
 cve-sync-fix:  ## (not here) Fixing a CVE writes policy, which only happens in a cve-sync clone.
