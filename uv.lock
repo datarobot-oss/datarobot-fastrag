@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'win32'",
@@ -572,13 +572,16 @@ integration = [{ name = "datarobot-moderations", extras = ["datarobot-sdk"], spe
 
 [[package]]
 name = "datarobot-moderations"
-version = "11.3.7"
+version = "11.5.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
     { name = "backoff" },
     { name = "click" },
+    { name = "datarobot" },
+    { name = "httpx" },
     { name = "numpy" },
+    { name = "openai" },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-instrumentation" },
@@ -586,12 +589,13 @@ dependencies = [
     { name = "pandas" },
     { name = "pillow" },
     { name = "pydantic" },
+    { name = "pyyaml" },
     { name = "requests" },
     { name = "rouge-score" },
     { name = "tiktoken" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/14/c6/9fe7de3e3b0c5b64686d2e99b6715d3c94a371952bff21e0f295627d1adb/datarobot_moderations-11.3.7-py3-none-any.whl", hash = "sha256:7a296ad5d0bd1c5d8ba32964c7a9ec0ba0506a96ef94f13fcbd7493e71fcf087", size = 184001, upload-time = "2026-09-21T11:48:10.42Z" },
+    { url = "https://files.pythonhosted.org/packages/c7/0c/861f2628eadde90181ea356a15b755ee70b67b6e48df4fdf00f552bf1eac/datarobot_moderations-11.5.8-py3-none-any.whl", hash = "sha256:b42d2ee92e57e0ed56134cef3dd3925210fcb3204fcd3dfec9b41dbd3ce4490d", size = 206635, upload-time = "2026-12-18T09:10:31.343Z" },
 ]
 
 [package.optional-dependencies]
